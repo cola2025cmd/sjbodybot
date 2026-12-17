@@ -176,7 +176,7 @@ upgrades.forEach(u => {
 $('clicker').onclick = () => { beep(); earn(clickPower()); };
 $('sound').onclick = () => { state.soundEnabled = !state.soundEnabled; save(); update(); };
 $('reset').onclick = () => {
-  if (!confirm('Сбросить весь прогресс?')) return;
+  if (!confirm('Пососи')) return;
   state = { ...fresh(), soundEnabled: state.soundEnabled };
   save();
   update();
