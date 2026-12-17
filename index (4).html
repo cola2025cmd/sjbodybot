@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Chlen clicker</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, sans-serif; color: #3E1E0E; background: #D4E9FF; user-select: none; -webkit-tap-highlight-color: transparent; }
+  main { max-width: 460px; margin: 0 auto; padding: 16px; text-align: center; }
+  .card { background: #fff; border: 4px solid #0072CE; border-radius: 24px; padding: 16px; margin-bottom: 16px; }
+  h1 { margin: 0 0 8px; color: #004C97; }
+  #score { font-size: 56px; font-weight: 900; }
+  .bar { height: 14px; background: #E6F3FF; border-radius: 99px; overflow: hidden; margin: 6px 0 16px; }
+  #progress { height: 100%; width: 0; background: linear-gradient(90deg, #0072CE, #E2A355); transition: width .3s; }
+  .row { display: flex; justify-content: space-between; gap: 8px; font-weight: 700; font-size: 14px; }
+  #clicker { width: 260px; height: 260px; border: 0; border-radius: 40px; background: #0072CE; padding: 12px; cursor: pointer; box-shadow: 0 10px 0 #004280; touch-action: manipulation; }
+  #clicker:active { transform: translateY(6px); box-shadow: 0 4px 0 #004280; }
+  #picture, #fallback { width: 100%; height: 100%; border-radius: 30px; background: #fff; }
+  #picture { object-fit: contain; }
+  #fallback { display: flex; align-items: center; justify-content: center; font-size: 110px; }
+  [hidden] { display: none !important; }
+  .upgrade { width: 100%; margin-top: 10px; padding: 12px; border: 2px solid #E2A355; border-radius: 16px; background: #FFFDF9; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .upgrade:disabled { opacity: .5; cursor: not-allowed; }
+  .small { padding: 8px 14px; border: 0; border-radius: 12px; background: #E6F3FF; color: #004C97; font-weight: 700; cursor: pointer; }
+</style>
+</head>
+<body>
+<main>
+  <section class="card">
+    <h1>Членокликер</h1>
+    <div id="score">0</div>
+    <div class="row"><span id="clickPower"></span><span id="autoRate"></span></div>
+    <p class="row"><span id="rank"></span><span id="percent"></span></p>
+    <div class="bar"><div id="progress"></div></div>
+    <button id="clicker" type="button">
+      <img id="picture" alt="" hidden>
+      <div id="fallback">🧇</div>
+    </button>
+    <p>
+      <button class="small" id="sound" type="button"></button>
+      <button class="small" id="reset" type="button">🔄 Сбросить</button>
+    </p>
+  </section>
+  <section class="card">
+    <strong>🛒 Прокачка сосания</strong>
+    <div id="shop"></div>
+  </section>
+</main>
+
+<script>
+const KEY = 'knoppers_yura_clicker_v1';
+
+// from: с какого количества начинается звание; image: файл картинки
+const ranks = [
+  { from: 0,     title: 'Аутист',          image: 'rank1.jpg', emoji: '🍪' },
+  { from: 20,    title: 'Лысый',      image: 'rank2.jpg', emoji: '😋' },
+  { from: 100,   title: 'Спартак',       image: 'rank3.jpg', emoji: '🧇' },
+  { from: 500,   title: 'Джэйсон Стэтхэм',       image: 'rank4.jpg', emoji: '🍫' },
+  { from: 2000,  title: 'Король членов',  image: 'rank5.jpg', emoji: '👨‍🍳' },
+  { from: 5000,  title: 'Гигачад', image: 'rank6.jpg', emoji: '🎩' },
+  { from: 10000, title: 'Карина Тетлячко',   image: 'shluha.jpg', emoji: '👑' },
+  { from: 50000, title: 'Амбал',         image: 'rank8.jpg', emoji: '🏆' }
+];
+
+const upgrades = [
+  { id: 'politeAsk',      name: '🥄 Ложка спермы',  desc: '+1 за клик',            cost: 15,  growth: 1.4,  click: 1,  auto: 0 },
+  { id: 'biedronka',      name: '🏭 Фабрика членов',      desc: '+5 за клик',            cost: 50,  growth: 1.5,  click: 5,  auto: 0 },
+  { id: 'autoPovtuzhyty', name: '🤖 Автосасун',   desc: '+2 в секунду',          cost: 100, growth: 1.55, click: 0,  auto: 2 },
+  { id: 'superBiedronka', name: '✨ Благословение Амбала', desc: '+15 за клик и +5/сек',  cost: 400, growth: 1.65, click: 15, auto: 5 }
+];
+
+const $ = id => document.getElementById(id);
+const fresh = () => ({ score: 0, totalScore: 0, soundEnabled: true, upgrades: {} });
+let state = fresh();
+let shownRank = -1;
+let audio;
+
+function load() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY));
+    if (saved) {
+      state = { ...state, ...saved, upgrades: saved.upgrades || {} };
+      state.totalScore = Math.max(state.totalScore, state.score);
+    }
+  } catch (e) {}
+}
+
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+}
+
+const level = u => state.upgrades[u.id] || 0;
+const price = u => Math.round(u.cost * Math.pow(u.growth, level(u)));
+const clickPower = () => upgrades.reduce((sum, u) => sum + u.click * level(u), 1);
+const autoRate = () => upgrades.reduce((sum, u) => sum + u.auto * level(u), 0);
+
+function earn(amount) {
+  state.score += amount;
+  state.totalScore += amount; // покупки это число не уменьшают
+  save();
+  update();
+}
+
+function beep() {
+  if (!state.soundEnabled) return;
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    audio.resume();
+    const osc = audio.createOscillator();
+    const gain = audio.createGain();
+    osc.connect(gain);
+    gain.connect(audio.destination);
+    osc.frequency.value = 350 + Math.random() * 100;
+    gain.gain.setValueAtTime(0.2, audio.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.01, audio.currentTime + 0.08);
+    osc.start();
+    osc.stop(audio.currentTime + 0.08);
+  } catch (e) {}
+}
+
+function showPicture(rank) {
+  const img = $('picture');
+  img.hidden = true;
+  $('fallback').hidden = false;
+  $('fallback').textContent = rank.emoji; // если картинки нет, останется эмодзи
+  img.onload = () => { img.hidden = false; $('fallback').hidden = true; };
+  img.src = rank.image;
+}
+
+function update() {
+  let i = ranks.length - 1;
+  while (i > 0 && state.totalScore < ranks[i].from) i--;
+  const rank = ranks[i];
+  const next = ranks[i + 1];
+  const pct = next
+    ? Math.floor((state.totalScore - rank.from) / (next.from - rank.from) * 100)
+    : 100;
+
+  if (i !== shownRank) {
+    shownRank = i;
+    showPicture(rank);
+  }
+
+  $('score').textContent = state.score.toLocaleString('ru-RU');
+  $('clickPower').textContent = `⚡ За клик: +${clickPower()}`;
+  $('autoRate').textContent = `🤖 В секунду: ${autoRate()}`;
+  $('rank').textContent = `Статус: ${rank.title}`;
+  $('percent').textContent = `${pct}%`;
+  $('progress').style.width = `${pct}%`;
+  $('sound').textContent = state.soundEnabled ? '🔊 Звук: вкл' : '🔇 Звук: выкл';
+
+  upgrades.forEach(u => {
+    const btn = $(u.id);
+    btn.textContent = `${u.name} (ур. ${level(u)}): ${u.desc}. Цена: ${price(u)}`;
+    btn.disabled = state.score < price(u);
+  });
+}
+
+upgrades.forEach(u => {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.id = u.id;
+  btn.className = 'upgrade';
+  btn.onclick = () => {
+    const cost = price(u);
+    if (state.score < cost) return;
+    state.score -= cost;
+    state.upgrades[u.id] = level(u) + 1;
+    save();
+    update();
+  };
+  $('shop').appendChild(btn);
+});
+
+$('clicker').onclick = () => { beep(); earn(clickPower()); };
+$('sound').onclick = () => { state.soundEnabled = !state.soundEnabled; save(); update(); };
+$('reset').onclick = () => {
+  if (!confirm('Сбросить весь прогресс?')) return;
+  state = { ...fresh(), soundEnabled: state.soundEnabled };
+  save();
+  update();
+};
+setInterval(() => { if (autoRate()) earn(autoRate()); }, 1000);
+
+load();
+update();
+</script>
+</body>
+</html>
